@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manga chapter → CDN scan → ZIP</title>
+  <style>
+    :root { --bg:#0e1116; --card:#171b22; --text:#e6e9ef; --acc:#6c9cff; --err:#ff6b6b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem; }
+    h1 { font-size: 1.2rem; font-weight: 600; margin-bottom: .25rem; }
+    .sub { color:#8b95a8; margin-bottom: 1.25rem; font-size:.9rem; }
+    fieldset { border: 1px solid #2a3140; border-radius: 10px; background: var(--card); padding: 1rem 1.1rem; margin-bottom: 1rem; }
+    legend { padding: 0 .35rem; font-weight: 600; font-size: .9rem; color: #aab4c7; }
+    label { display:block; font-size: .85rem; color:#aab4c7; margin:.5rem 0 .2rem; }
+    input[type="text"], input[type="number"] { width: 100%; padding: .55rem .65rem; border-radius: 8px; border: 1px solid #2f3849; background: #0f131a; color: var(--text); }
+    input:focus { outline: none; border-color: var(--acc); }
+    .row { display:flex; gap: .75rem; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 120px; }
+    button { appearance: none; border: none; padding: .55rem 1rem; border-radius: 8px; font-weight: 600; cursor: pointer; font-size:.9rem; }
+    button.primary { background: linear-gradient(165deg,#4d7dff,#3f64d4); color: #fff; }
+    button.primary:disabled { opacity: .45; cursor: not-allowed; }
+    button.secondary { background: #2d3444; color: var(--text); }
+    .actions { margin-top: .85rem; display:flex; gap: .65rem; flex-wrap: wrap; align-items:center; }
+    #log { white-space: pre-wrap; background:#0f131a; border: 1px solid #2a3140; border-radius:10px; padding:.75rem; font-size:.8rem; color:#aab4c7; max-height: 260px; overflow:auto; margin-top:.75rem; }
+    #msg { margin-top:.5rem; padding:.65rem;border-radius:8px;font-size:.9rem; }
+    #msg.err { background: #2e1919; border: 1px solid #613030; color: #fca5a5; }
+    #msg.ok { background: #13251d; border: 1px solid #284d3d; color: #85e0bd; }
+    code { font-size: .82em; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Chapter → CDN scan → ZIP</h1>
+    <p class="sub">Slug эсвэл manga URL, chapter интервал зааж <strong>CDN сууриа</strong> DEVTOOLS-ээс буулгана. Серверээ нээж зөвхөн өөрт эрхтэй контентонд ашиглана уу.</p>
+
+    <fieldset>
+      <legend>Chapter URL-ууд тооцох</legend>
+      <label for="slug">Manga slug эсвэл бүрэн manga URL</label>
+      <input id="slug" type="text" placeholder="the-female-delinquent-set-her-eyes-on-me эсвэл https://manhwaepisodes.com/comic/foo/" />
+
+      <div class="row">
+        <div>
+          <label for="site">Сайтын суурь (заавал биш)</label>
+          <input id="site" type="text" value="https://manhwaepisodes.com" />
+        </div>
+        <div>
+          <label for="seg">Segment (<code>chapter</code> → <code>/chapter-1/</code>, <code>ch</code> → <code>/ch-1/</code>)</label>
+          <input id="seg" type="text" value="chapter" placeholder="chapter" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="start">Эхэлэх №</label>
+          <input id="start" type="number" min="1" value="1" />
+        </div>
+        <div>
+          <label for="end">Төгсөх №</label>
+          <input id="end" type="number" min="1" value="20" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="secondary" id="btnPreview">Жагсаалт шалгах</button>
+        <span id="previewOut" style="color:#8b95a8;font-size:.9rem;"></span>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>CDN scan</legend>
+      <label for="cdnFmt">CDN файлын format</label>
+      <select id="cdnFmt" style="width:100%;padding:.55rem .65rem;border-radius:8px;border:1px solid #2f3849;background:#0f131a;color:var(--text);margin-bottom:.5rem;">
+        <option value="padded" selected>manhwaepisodes.com — chapter-001/002.jpg</option>
+        <option value="classic">manhwaclan.com — chapter_N/ch_N_M.jpg</option>
+      </select>
+
+      <label for="cdn">CDN суурь — DEVTOOLS дотроос олоод <strong>/ суулгахгүй</strong></label>
+      <input id="cdn" type="text" placeholder="https://cdn.manhwaepisodes.com/the-female-delinquent-set-her-eyes-on-me" />
+
+      <div id="classicOpts" style="display:none">
+        <div class="row">
+          <div>
+            <label for="folderOff">Хавтсын offset (CDN)</label>
+            <input id="folderOff" type="number" value="-1" />
+          </div>
+          <div>
+            <label for="fileOff">Файлын offset</label>
+            <input id="fileOff" type="number" value="0" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="folderPrefix">CDN хавтын угтвар (<code>chapter_0</code>)</label>
+            <input id="folderPrefix" type="text" value="chapter" placeholder="chapter" />
+          </div>
+          <div>
+            <label for="filePrefix">Зургийн нэрийн угтвар (<code>ch_1_2.jpg</code>)</label>
+            <input id="filePrefix" type="text" value="ch" placeholder="ch" />
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="primary" id="btnScan">Scan эхлүүлэх</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Татаж авалт</legend>
+      <p style="margin:0 0 .5rem;font-size:.9rem;color:#8b95a8;">Scan хийж дууссаны дараа бүх олдсон зургийн URL-аас <strong>nэг ZIP</strong> үүсгэнэ. Дотор нь <code>chapter_0001/</code>, <code>chapter_0002/</code> … гэж салгагдана.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="btnZip" disabled>ZIP татах (бүх зураг)</button>
+      </div>
+      <div id="msg"></div>
+      <div id="log" hidden></div>
+    </fieldset>
+  </div>
+
+  <script>
+    let lastFoundUrls = [];
+
+    document.getElementById("cdnFmt").addEventListener("change", function () {
+      document.getElementById("classicOpts").style.display =
+        this.value === "classic" ? "" : "none";
+    });
+
+    function showMsg(html, cls) {
+      const el = document.getElementById("msg");
+      el.className = cls || "";
+      el.innerHTML = html;
+      el.hidden = !html;
+    }
+
+    async function api(path, body) {
+      const r = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body ?? {}),
+      });
+      const t = await r.text();
+      let j;
+      try { j = JSON.parse(t); } catch { throw new Error(t.slice(0, 200)); }
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      return j;
+    }
+
+    document.getElementById("btnPreview").onclick = async () => {
+      showMsg("");
+      document.getElementById("previewOut").textContent = "Түр хүлээнэ…";
+      try {
+        const j = await api("/api/chapters/preview", {
+          mangaSlugOrUrl: document.getElementById("slug").value.trim(),
+          chapterStart: Number(document.getElementById("start").value),
+          chapterEnd: Number(document.getElementById("end").value),
+          site: document.getElementById("site").value.trim() || undefined,
+          chapterSeg: document.getElementById("seg").value.trim() || "chapter",
+        });
+        const samp = Array.isArray(j.sample) ? j.sample : [];
+        const tail =
+          samp.length >= 2
+            ? ` (${samp
+                .slice(0, 2)
+                .map((x) => x.replace(/^\s+/, "").split("/").filter(Boolean).pop())
+                .join(", ")} …)`
+            : "";
+        document.getElementById("previewOut").textContent = `${j.count} chapter URL${tail}`;
+      } catch (e) {
+        document.getElementById("previewOut").textContent = "";
+        showMsg(String(e.message), "err");
+      }
+    };
+
+    document.getElementById("btnScan").onclick = async () => {
+      lastFoundUrls = [];
+      document.getElementById("btnZip").disabled = true;
+      document.getElementById("log").hidden = false;
+      showMsg(
+        "Scan сервер дээр background-оор ажилна — <strong>түүхээ хааж болно</strong> (серверийн PowerShell/Terminal нээгээрэй). Түр хүлээнэ…",
+        "ok"
+      );
+      document.getElementById("log").textContent = "";
+      document.getElementById("btnScan").disabled = true;
+
+      let pollTimer = null;
+
+      const stopPoll = () => {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = null;
+      };
+
+      try {
+        const slug = document.getElementById("slug").value.trim();
+        const cdn = document.getElementById("cdn").value.trim();
+
+        const fmt = document.getElementById("cdnFmt").value;
+        const start = await api("/api/scan/start", {
+          mangaSlugOrUrl: slug,
+          chapterStart: Number(document.getElementById("start").value),
+          chapterEnd: Number(document.getElementById("end").value),
+          site: document.getElementById("site").value.trim() || undefined,
+          chapterSeg: document.getElementById("seg").value.trim() || "chapter",
+          cdnBase: cdn,
+          cdnFormat: fmt,
+          folderChapterOffset: Number(document.getElementById("folderOff").value),
+          fileChapterOffset: Number(document.getElementById("fileOff").value),
+          folderSegmentPrefix:
+            document.getElementById("folderPrefix").value.trim() || undefined,
+          fileImagePrefix:
+            document.getElementById("filePrefix").value.trim() || undefined,
+        });
+
+        const jobId = start.jobId;
+
+        const tick = async () => {
+          try {
+            const r = await fetch(`/api/scan/status/${jobId}`);
+            const st = await r.json();
+            if (!r.ok) throw new Error(st.error || r.statusText);
+
+            const lp = st.lastProgress;
+            let line = `${st.status}: олдсон ≈ ${st.foundCount}`;
+            if (lp && lp.phase === "hit") {
+              line += ` | ch ${lp.chapterNumber} №${lp.imageIndex}`;
+            } else if (lp && lp.text) {
+              line += ` | ${lp.text}`;
+            }
+            document.getElementById("log").textContent =
+              line + "\n" + JSON.stringify(st.previewLog?.slice(-40) || [], null, 2);
+
+            if (st.status === "done") {
+              stopPoll();
+              lastFoundUrls = st.found || [];
+              document.getElementById("btnZip").disabled =
+                lastFoundUrls.length === 0;
+              let txt = `<strong>${st.foundCount}</strong> зурагийн URL олдлоо`;
+              if (st.testWarn) {
+                txt += `. <span style="color:#fecaca">${st.testWarn}</span>`;
+              }
+              showMsg(txt, "ok");
+              document.getElementById("btnScan").disabled = false;
+            } else if (st.status === "error") {
+              stopPoll();
+              showMsg(st.error || "Алдаа", "err");
+              document.getElementById("btnScan").disabled = false;
+            }
+          } catch (e) {
+            stopPoll();
+            showMsg(String(e.message), "err");
+            document.getElementById("btnScan").disabled = false;
+          }
+        };
+
+        await tick();
+        pollTimer = setInterval(tick, 2000);
+      } catch (e) {
+        stopPoll();
+        showMsg(String(e.message), "err");
+        document.getElementById("btnScan").disabled = false;
+      }
+    };
+
+    document.getElementById("btnZip").onclick = async () => {
+      if (!lastFoundUrls.length) return;
+      document.getElementById("btnZip").disabled = true;
+      try {
+        const r = await fetch("/api/download-zip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ urls: lastFoundUrls }),
+        });
+        if (!r.ok) {
+          const t = await r.text();
+          let err;
+          try { err = JSON.parse(t); } catch { err = {}; }
+          throw new Error(err.error || t.slice(0,200));
+        }
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "chapter-images.zip";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showMsg("ZIP татвалзлаа.", "ok");
+      } catch (e) {
+        showMsg(String(e.message), "err");
+      } finally {
+        document.getElementById("btnZip").disabled = !lastFoundUrls.length;
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "op-script",
+  "version": "1.0.0",
+  "description": "Локал вэб: chapter → CDN scan → ZIP.",
+  "main": "server.js",
+  "scripts": {
+    "web": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "express": "^5.2.1"
+  }
+}
